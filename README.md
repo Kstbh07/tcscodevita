@@ -1,90 +1,110 @@
-#include <bits/stdc++.h>
-using namespace std;
+import sys
 
-struct Tunnel { int dest, travelTime, oxyCost, collapseIdx; };
+def solve_safe_path():
+    raw_tokens = sys.stdin.read().split()
+    tok_pos = 0
 
-int main() {
-    int chamberCount, tunnelCount, tankCap, workerCount;
-    if (!(cin >> chamberCount >> tunnelCount >> tankCap >> workerCount)) return 0;
+    row_total = int(raw_tokens[tok_pos]); tok_pos += 1
+    col_total = int(raw_tokens[tok_pos]); tok_pos += 1
+    cell_total = row_total * col_total
 
-    vector<array<int,4>> tunnelList(tunnelCount);
-    for (auto &inRow : tunnelList) cin >> inRow[0] >> inRow[1] >> inRow[2] >> inRow[3];
+    cell_chars = []
+    while len(cell_chars) < cell_total:
+        cell_chars.extend(raw_tokens[tok_pos])
+        tok_pos += 1
 
-    vector<int> workerFlag(chamberCount + 1, 0);
-    for (int wi = 0; wi < workerCount; wi++) {
-        int workerRoom; cin >> workerRoom;
-        workerFlag[workerRoom] = 1 << wi;
-    }
+    step_total = int(raw_tokens[tok_pos]); tok_pos += 1
+    zone_total = int(raw_tokens[tok_pos]); tok_pos += 1
 
-    int stationCount = 0; cin >> stationCount;
-    vector<char> isStation(chamberCount + 1, 0);
-    for (int si = 0; si < stationCount; si++) {
-        int stationRoom; cin >> stationRoom;
-        isStation[stationRoom] = 1;
-    }
+    cover_count = [[0] * cell_total for _ in range(step_total + 2)]
 
-    int collapseCount = 0; cin >> collapseCount;
-    map<pair<int,int>,int> collapseMap;
-    for (int ci = 0; ci < collapseCount; ci++) {
-        int endA, endB; cin >> endA >> endB;
-        collapseMap[{min(endA, endB), max(endA, endB)}] = ci;
-    }
+    for _ in range(zone_total):
+        act_time = int(raw_tokens[tok_pos]); tok_pos += 1
+        top_r = int(raw_tokens[tok_pos]) - 1
+        left_c = int(raw_tokens[tok_pos + 1]) - 1
+        bot_r = int(raw_tokens[tok_pos + 2]) - 1
+        right_c = int(raw_tokens[tok_pos + 3]) - 1
+        tok_pos += 4
 
-    int startRoom, exitRoom; cin >> startRoom >> exitRoom;
+        zone_area = (bot_r - top_r + 1) * (right_c - left_c + 1)
+        live_steps = [act_time]
+        if zone_area > 4:
+            live_steps.append(act_time + 1)
 
-    vector<vector<Tunnel>> graph(chamberCount + 1);
-    for (auto &edgeRow : tunnelList) {
-        auto found = collapseMap.find({min(edgeRow[0], edgeRow[1]), max(edgeRow[0], edgeRow[1])});
-        int tag = (found == collapseMap.end()) ? -1 : found->second;
-        graph[edgeRow[0]].push_back({edgeRow[1], edgeRow[2], edgeRow[3], tag});
-        graph[edgeRow[1]].push_back({edgeRow[0], edgeRow[2], edgeRow[3], tag});
-    }
+        for live_step in live_steps:
+            if live_step < 1 or live_step > step_total:
+                continue
+            count_row = cover_count[live_step]
+            for rr in range(top_r, bot_r + 1):
+                base_idx = rr * col_total
+                for cc in range(left_c, right_c + 1):
+                    count_row[base_idx + cc] += 1
 
-    int workerStates = 1 << workerCount;
-    int collapseStates = 1 << collapseCount;
-    int oxyLevels = tankCap + 1;
+    if step_total > cell_total:
+        print("Impossible")
+        return
 
-    auto encode = [&](int room, int oxy, int saved, int broken) {
-        return ((room * oxyLevels + oxy) * workerStates + saved) * collapseStates + broken;
-    };
+    near_cells = [[] for _ in range(cell_total)]
+    for rr in range(row_total):
+        for cc in range(col_total):
+            here_idx = rr * col_total + cc
+            if rr > 0:
+                near_cells[here_idx].append(here_idx - col_total)
+            if rr < row_total - 1:
+                near_cells[here_idx].append(here_idx + col_total)
+            if cc > 0:
+                near_cells[here_idx].append(here_idx - 1)
+            if cc < col_total - 1:
+                near_cells[here_idx].append(here_idx + 1)
 
-    vector<int> best((size_t)(chamberCount + 1) * oxyLevels * workerStates * collapseStates, INT_MAX);
-    priority_queue<pair<int,int>, vector<pair<int,int>>, greater<pair<int,int>>> heap;
+    can_finish = [[False] * cell_total for _ in range(step_total + 2)]
+    for cell_idx in range(cell_total):
+        can_finish[step_total][cell_idx] = cover_count[step_total][cell_idx] < 2
+    for step_now in range(step_total - 1, 0, -1):
+        later_row = can_finish[step_now + 1]
+        this_row = can_finish[step_now]
+        count_row = cover_count[step_now]
+        for cell_idx in range(cell_total):
+            if count_row[cell_idx] < 2:
+                for nb_idx in near_cells[cell_idx]:
+                    if later_row[nb_idx]:
+                        this_row[cell_idx] = True
+                        break
 
-    int origin = encode(startRoom, tankCap, workerFlag[startRoom], 0);
-    best[origin] = 0;
-    heap.push({0, origin});
-    int allSaved = workerStates - 1;
+    seen_cell = [False] * cell_total
+    trail_cells = []
+    path_info = [0, None]
 
-    while (!heap.empty()) {
-        pair<int,int> topItem = heap.top(); heap.pop();
-        int elapsed = topItem.first, code = topItem.second;
-        if (elapsed > best[code]) continue;
+    def walk_from(cur_idx, step_now):
+        if step_now == step_total:
+            path_info[0] += 1
+            if path_info[0] == 1:
+                path_info[1] = trail_cells[:]
+            return
+        later_row = can_finish[step_now + 1]
+        for nb_idx in near_cells[cur_idx]:
+            if not seen_cell[nb_idx] and later_row[nb_idx]:
+                seen_cell[nb_idx] = True
+                trail_cells.append(nb_idx)
+                walk_from(nb_idx, step_now + 1)
+                trail_cells.pop()
+                seen_cell[nb_idx] = False
+                if path_info[0] >= 2:
+                    return
 
-        int curBroken = code % collapseStates;
-        int rest = code / collapseStates;
-        int curSaved = rest % workerStates;
-        rest /= workerStates;
-        int curOxy = rest % oxyLevels;
-        int curRoom = rest / oxyLevels;
+    for start_idx in range(cell_total):
+        if can_finish[1][start_idx]:
+            seen_cell[start_idx] = True
+            trail_cells.append(start_idx)
+            walk_from(start_idx, 1)
+            trail_cells.pop()
+            seen_cell[start_idx] = False
+            if path_info[0] >= 2:
+                break
 
-        if (curRoom == exitRoom && curSaved == allSaved) { cout << elapsed; return 0; }
+    if path_info[0] == 1:
+        print("".join(cell_chars[idx] for idx in path_info[1]))
+    else:
+        print("Impossible")
 
-        for (auto &tn : graph[curRoom]) {
-            if (curOxy < tn.oxyCost) continue;
-            if (tn.collapseIdx >= 0 && ((curBroken >> tn.collapseIdx) & 1)) continue;
-            int nextBroken = (tn.collapseIdx >= 0) ? (curBroken | (1 << tn.collapseIdx)) : curBroken;
-            int nextOxy = isStation[tn.dest] ? tankCap : curOxy - tn.oxyCost;
-            int nextSaved = curSaved | workerFlag[tn.dest];
-            int nextCode = encode(tn.dest, nextOxy, nextSaved, nextBroken);
-            int nextTime = elapsed + tn.travelTime;
-            if (nextTime < best[nextCode]) {
-                best[nextCode] = nextTime;
-                heap.push({nextTime, nextCode});
-            }
-        }
-    }
-
-    cout << -1;
-    return 0;
-}
+solve_safe_path()
