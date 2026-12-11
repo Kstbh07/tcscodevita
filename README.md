@@ -1,88 +1,90 @@
-import sys
+#include <bits/stdc++.h>
+using namespace std;
 
+struct Tunnel { int dest, travelTime, oxyCost, collapseIdx; };
 
-def main():
-    data = sys.stdin.read().split()
-    if not data:
-        return
+int main() {
+    int chamberCount, tunnelCount, tankCap, workerCount;
+    if (!(cin >> chamberCount >> tunnelCount >> tankCap >> workerCount)) return 0;
 
-    n = int(data[0])
-    m = len(data)
+    vector<array<int,4>> tunnelList(tunnelCount);
+    for (auto &inRow : tunnelList) cin >> inRow[0] >> inRow[1] >> inRow[2] >> inRow[3];
 
-    U = [None] * (n + 2)
-    P = [None] * (n + 2)
-    ulen = plen = 0
-    ubase = pbase = 0
-    hist = []
-    stamp = 0
-    i = 1
+    vector<int> workerFlag(chamberCount + 1, 0);
+    for (int wi = 0; wi < workerCount; wi++) {
+        int workerRoom; cin >> workerRoom;
+        workerFlag[workerRoom] = 1 << wi;
+    }
 
-    for _ in range(n):
-        if i >= m:
-            break
-        op = data[i]
-        i += 1
+    int stationCount = 0; cin >> stationCount;
+    vector<char> isStation(chamberCount + 1, 0);
+    for (int si = 0; si < stationCount; si++) {
+        int stationRoom; cin >> stationRoom;
+        isStation[stationRoom] = 1;
+    }
 
-        if op == "UNDO":
-            if hist:
-                ulen, plen, ubase, pbase, arr, idx, old = hist.pop()
-                if arr is not None:
-                    arr[idx] = old
+    int collapseCount = 0; cin >> collapseCount;
+    map<pair<int,int>,int> collapseMap;
+    for (int ci = 0; ci < collapseCount; ci++) {
+        int endA, endB; cin >> endA >> endB;
+        collapseMap[{min(endA, endB), max(endA, endB)}] = ci;
+    }
 
-        elif op == "PRINT":
-            c = data[i]
-            i += 1
+    int startRoom, exitRoom; cin >> startRoom >> exitRoom;
 
-            if c == '#':
-                hist.append((ulen, plen, ubase, pbase, None, 0, None))
-                ubase = ulen
-                pbase = plen
+    vector<vector<Tunnel>> graph(chamberCount + 1);
+    for (auto &edgeRow : tunnelList) {
+        auto found = collapseMap.find({min(edgeRow[0], edgeRow[1]), max(edgeRow[0], edgeRow[1])});
+        int tag = (found == collapseMap.end()) ? -1 : found->second;
+        graph[edgeRow[0]].push_back({edgeRow[1], edgeRow[2], edgeRow[3], tag});
+        graph[edgeRow[1]].push_back({edgeRow[0], edgeRow[2], edgeRow[3], tag});
+    }
 
-            elif c == '~':
-                if ulen > ubase:
-                    hist.append((ulen, plen, ubase, pbase, None, 0, None))
-                    ulen -= 1
+    int workerStates = 1 << workerCount;
+    int collapseStates = 1 << collapseCount;
+    int oxyLevels = tankCap + 1;
 
-            else:
-                top = ulen
-                if c.isupper() and ulen > ubase:
-                    top = ulen - 1
-                hist.append((ulen, plen, ubase, pbase, U, top, U[top]))
-                stamp += 1
-                U[top] = (stamp, c)
-                ulen = top + 1
+    auto encode = [&](int room, int oxy, int saved, int broken) {
+        return ((room * oxyLevels + oxy) * workerStates + saved) * collapseStates + broken;
+    };
 
-        elif op == "BACKSPACE":
-            if ulen > ubase:
-                hist.append((ulen, plen, ubase, pbase, None, 0, None))
-                ulen -= 1
+    vector<int> best((size_t)(chamberCount + 1) * oxyLevels * workerStates * collapseStates, INT_MAX);
+    priority_queue<pair<int,int>, vector<pair<int,int>>, greater<pair<int,int>>> heap;
 
-        elif op == "LOCK":
-            has_u = ulen > ubase
-            has_p = plen > pbase
-            if not has_u and not has_p:
-                continue
-            if has_u and (not has_p or U[ulen - 1][0] > P[plen - 1][0]):
-                hist.append((ulen, plen, ubase, pbase, P, plen, P[plen]))
-                P[plen] = U[ulen - 1]
-                plen += 1
-                ulen -= 1
-            else:
-                hist.append((ulen, plen, ubase, pbase, U, ulen, U[ulen]))
-                U[ulen] = P[plen - 1]
-                ulen += 1
-                plen -= 1
+    int origin = encode(startRoom, tankCap, workerFlag[startRoom], 0);
+    best[origin] = 0;
+    heap.push({0, origin});
+    int allSaved = workerStates - 1;
 
-        elif op == "ERASE":
-            k = int(data[i])
-            i += 1
-            avail = ulen - ubase
-            if avail > 0:
-                hist.append((ulen, plen, ubase, pbase, None, 0, None))
-                ulen -= min(k, avail)
+    while (!heap.empty()) {
+        pair<int,int> topItem = heap.top(); heap.pop();
+        int elapsed = topItem.first, code = topItem.second;
+        if (elapsed > best[code]) continue;
 
-    result = sorted(U[:ulen] + P[:plen])
-    sys.stdout.write(''.join(ch for _, ch in result))
+        int curBroken = code % collapseStates;
+        int rest = code / collapseStates;
+        int curSaved = rest % workerStates;
+        rest /= workerStates;
+        int curOxy = rest % oxyLevels;
+        int curRoom = rest / oxyLevels;
 
+        if (curRoom == exitRoom && curSaved == allSaved) { cout << elapsed; return 0; }
 
-main()
+        for (auto &tn : graph[curRoom]) {
+            if (curOxy < tn.oxyCost) continue;
+            if (tn.collapseIdx >= 0 && ((curBroken >> tn.collapseIdx) & 1)) continue;
+            int nextBroken = (tn.collapseIdx >= 0) ? (curBroken | (1 << tn.collapseIdx)) : curBroken;
+            int nextOxy = isStation[tn.dest] ? tankCap : curOxy - tn.oxyCost;
+            int nextSaved = curSaved | workerFlag[tn.dest];
+            int nextCode = encode(tn.dest, nextOxy, nextSaved, nextBroken);
+            int nextTime = elapsed + tn.travelTime;
+            if (nextTime < best[nextCode]) {
+                best[nextCode] = nextTime;
+                heap.push({nextTime, nextCode});
+            }
+        }
+    }
+
+    cout << -1;
+    return 0;
+}
