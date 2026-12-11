@@ -4,7 +4,6 @@ import sys
 def main():
     data = sys.stdin.read().split()
     if not data:
-        sys.stdout.write("\n")
         return
 
     n = int(data[0])
@@ -83,7 +82,7 @@ def main():
                 ulen -= min(k, avail)
 
     result = sorted(U[:ulen] + P[:plen])
-    sys.stdout.write(''.join(ch for _, ch in result) + "\n")
+    sys.stdout.write(''.join(ch for _, ch in result))
 
 
 main()
