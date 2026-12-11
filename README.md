@@ -41,7 +41,7 @@ def solve_safe_path():
                     count_row[base_idx + cc] += 1
 
     if step_total > cell_total:
-        print("Impossible")
+        print("Impossible", end="")
         return
 
     near_cells = [[] for _ in range(cell_total)]
@@ -103,8 +103,8 @@ def solve_safe_path():
                 break
 
     if path_info[0] == 1:
-        print("".join(cell_chars[idx] for idx in path_info[1]))
+        print("".join(cell_chars[idx] for idx in path_info[1]), end="")
     else:
-        print("Impossible")
+        print("Impossible", end="")
 
 solve_safe_path()
